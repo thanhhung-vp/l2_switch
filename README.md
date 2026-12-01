@@ -1,0 +1,39 @@
+# FPGA Layer 2 Ethernet Switch
+
+Layer 2 Ethernet Switch viết bằng SystemVerilog, mô phỏng và tổng hợp trên Xilinx Vivado.
+
+| Thông số | Giá trị |
+|---|---|
+| Số cổng | 4 (`NUM_PORTS`, tham số hoá) |
+| Tốc độ | 1 Gb/s mỗi cổng, qua Xilinx Tri-Mode Ethernet MAC (TEMAC) IP |
+| Datapath nội bộ | AXI4-Stream 32-bit (`TKEEP` 4-bit), clock 125 MHz |
+| Kiểu chuyển mạch | Store-and-forward, ingress/egress FIFO + bus fabric chia sẻ |
+| MAC table | Hash 2-way set-associative, 1024 entry (BRAM), learning + aging |
+
+Kiến trúc chi tiết, block diagram và luồng dữ liệu: [docs/01_architecture.md](docs/01_architecture.md).
+
+## Cấu trúc thư mục
+
+```
+docs/          Tài liệu thiết kế theo từng phase
+rtl/           l2_switch_pkg.sv, l2_switch_top.sv
+rtl/common/    Primitive dùng chung (skid buffer, FIFO, round-robin arbiter)
+rtl/port/      ethernet_rx/tx, axis_rx/tx, ethernet_parser, arp_parser
+rtl/core/      mac_table, mac_learning, mac_lookup, forwarding/flood engine, switch_core
+rtl/buffer/    frame_buffer, buffer_manager, egress_scheduler
+tb/            Testbench tự kiểm tra cho từng module và toàn hệ thống
+scripts/       Script mô phỏng (xsim) và tổng hợp (Vivado)
+```
+
+## Tiến độ
+
+- [x] Phase 1–2: Phân tích yêu cầu, kiến trúc, block diagram, package tham số chung
+- [ ] Phase 3: AXI4-Stream interface
+- [ ] Phase 4: Ethernet parser (+ ARP parser)
+- [ ] Phase 5: MAC table + MAC learning
+- [ ] Phase 6: MAC lookup + forwarding engine
+- [ ] Phase 7: Switch core
+- [ ] Phase 8: Buffer + arbitration
+- [ ] Phase 9: ARP processing (tuỳ chọn)
+- [ ] Phase 10: Tích hợp hệ thống + verification
+- [ ] Phase 11: Synthesis, implementation, timing trên Vivado

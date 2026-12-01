@@ -1,0 +1,14 @@
+# Simulation outputs
+*.vvp
+obj_dir/
+*.vcd
+*.fst
+*.wdb
+# Vivado / xsim
+xsim.dir/
+.Xil/
+*.jou
+*.log
+*.pb
+*.str
+build/
