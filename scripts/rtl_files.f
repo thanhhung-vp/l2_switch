@@ -5,3 +5,5 @@ rtl/port/ethernet_rx.v
 rtl/port/axis_rx.v
 rtl/port/axis_tx.v
 rtl/port/ethernet_tx.v
+rtl/port/arp_parser.v
+rtl/port/ethernet_parser.v
