@@ -1,12 +1,12 @@
 # FPGA Layer 2 Ethernet Switch — Phase 1 & 2: Kiến trúc hệ thống
 
 ## Context
-Mục tiêu: một L2 Ethernet Switch viết bằng SystemVerilog, mô phỏng và tổng hợp được trên Vivado, phát triển theo từng phase. Các thông số đã chốt:
+Mục tiêu: một L2 Ethernet Switch viết bằng **Verilog-2001** (dùng thêm `$clog2` của Verilog-2005), mô phỏng và tổng hợp được trên Vivado, phát triển theo từng phase. Các thông số đã chốt:
 - **4 cổng** (tham số `NUM_PORTS`), **1 Gb/s/cổng**.
 - Ethernet PHY/MAC: **Xilinx Tri-Mode Ethernet MAC (TEMAC) IP** → `ethernet_rx/tx` là adapter cho giao diện client AXIS 8-bit của IP.
 - AXI4-Stream nội bộ **32-bit, TKEEP 4-bit**, một clock core **125 MHz**.
 
-Tài liệu này là sản phẩm của Phase 1–2 (đã duyệt). Các tham số và kiểu dữ liệu chung nằm trong `rtl/l2_switch_pkg.sv`.
+Tài liệu này là sản phẩm của Phase 1–2 (đã duyệt). Các tham số, bố trí bit của descriptor và hàm tiện ích chung nằm trong `rtl/l2_switch_params.vh`.
 
 ---
 
@@ -160,7 +160,7 @@ ARP Table + ARP Reply Generator chỉ có nghĩa nếu switch có **IP quản l�
 
 | Module | Vai trò | I/O chính |
 |---|---|---|
-| `l2_switch_pkg` | Tham số, struct `hdr_desc_t`, `fwd_desc_t`, hằng số EtherType | — |
+| `l2_switch_params.vh` | Header `` `include `` trong từng module: tham số, vị trí bit của `hdr_desc`/`fwd_desc`/MAC entry (vector phẳng), hằng số EtherType, hàm tiện ích | — |
 | `axis_skid_buffer` *(mới)* | Register slice chống mất dữ liệu khi `TREADY=0`, cắt đường timing | AXIS in/out |
 | `sync_fifo`, `async_fifo` *(mới)* | FIFO primitive (BRAM/LUTRAM), async dùng Gray code | wr/rd |
 | `arbiter` (`rr_arbiter`) | Round-robin tổng quát, dùng ở Switch Core **và** egress_scheduler | `req[N]`, `grant[N]` one-hot |
@@ -189,16 +189,16 @@ Lý do điều chỉnh: thêm primitive tái sử dụng (skid, FIFO, arbiter) �
 ## 8. Cấu trúc dự án dự kiến (`/home/user/l2_switch/`)
 ```
 docs/          01_architecture.md, 02_axis.md, ...   (mỗi phase 1 tài liệu)
-rtl/common/    axis_skid_buffer.sv sync_fifo.sv async_fifo.sv rr_arbiter.sv
-rtl/port/      ethernet_rx.sv axis_rx.sv ethernet_parser.sv arp_parser.sv axis_tx.sv ethernet_tx.sv ingress_port.sv egress_port.sv
-rtl/core/      mac_table.sv mac_learning.sv mac_lookup.sv flood_engine.sv forwarding_engine.sv switch_core.sv
-rtl/buffer/    frame_buffer.sv buffer_manager.sv egress_scheduler.sv
-rtl/           l2_switch_pkg.sv l2_switch_top.sv
-tb/common/     eth_frame_pkg.sv (dựng frame/ARP)  axis_master_bfm.sv  axis_slave_bfm.sv  temac_bfm.sv  scoreboard
-tb/            tb_<module>.sv (1 testbench tự kiểm tra cho mỗi module), tb_l2_switch_top.sv
-scripts/       sim.tcl / run_sim.sh (xvlog -sv, xelab, xsim), synth.tcl, l2_switch.xdc
+rtl/common/    axis_skid_buffer.v sync_fifo.v async_fifo.v rr_arbiter.v
+rtl/port/      ethernet_rx.v axis_rx.v ethernet_parser.v arp_parser.v axis_tx.v ethernet_tx.v ingress_port.v egress_port.v
+rtl/core/      mac_table.v mac_learning.v mac_lookup.v flood_engine.v forwarding_engine.v switch_core.v
+rtl/buffer/    frame_buffer.v buffer_manager.v egress_scheduler.v
+rtl/           l2_switch_params.vh l2_switch_top.v
+tb/common/     tb_utils.vh (sinh frame tất định, random)  axis_checker.v (kiểm tra giao thức AXIS)
+tb/            tb_<module>.v (1 testbench tự kiểm tra cho mỗi module), tb_l2_switch_top.v
+scripts/       sim.sh / run_all.sh (xsim, Icarus Verilog, Verilator), synth.tcl, l2_switch.xdc
 ```
-TEMAC không cần có trong mô phỏng: `temac_bfm` mô phỏng giao diện client AXIS của IP. Phase 11: synth out-of-context `l2_switch_top` trên part 7-series (mặc định `xc7a100t`, đổi được), sau đó tuỳ chọn ghép TEMAC IP (cần license/evaluation).
+TEMAC không cần có trong mô phỏng: testbench tự mô phỏng giao diện client AXIS của IP. Phase 11: synth out-of-context `l2_switch_top` trên part 7-series (mặc định `xc7a100t`, đổi được), sau đó tuỳ chọn ghép TEMAC IP (cần license/evaluation).
 
 ## 9. Roadmap phase (mỗi phase: RTL + testbench riêng + tài liệu, rồi chờ xác nhận)
 3 AXIS (skid, FIFO, axis_rx/tx, ethernet_rx/tx, BFM) → 4 Parser + ARP parser → 5 mac_table + mac_learning (+aging) → 6 mac_lookup + forwarding/flood → 7 switch_core → 8 frame_buffer, buffer_manager, rr_arbiter, egress_scheduler → 9 ARP endpoint tuỳ chọn → 10 top + full verification (learning, unicast, unknown unicast/broadcast flood, ARP req/reply, handshake/backpressure, ingress đồng thời, contention, integrity, overflow) → 11 Vivado synth/impl/timing.

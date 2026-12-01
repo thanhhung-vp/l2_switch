@@ -1,6 +1,6 @@
 # FPGA Layer 2 Ethernet Switch
 
-Layer 2 Ethernet Switch viết bằng SystemVerilog, mô phỏng và tổng hợp trên Xilinx Vivado.
+Layer 2 Ethernet Switch viết bằng Verilog-2001, mô phỏng và tổng hợp trên Xilinx Vivado.
 
 | Thông số | Giá trị |
 |---|---|
@@ -16,6 +16,7 @@ Kiến trúc chi tiết, block diagram và luồng dữ liệu: [docs/01_archite
 
 ```bash
 scripts/sim.sh tb_axis_rx xsim        # Vivado xsim
+scripts/sim.sh tb_axis_rx iverilog    # Icarus Verilog
 scripts/sim.sh tb_axis_rx verilator   # Verilator >= 5.0
 scripts/run_all.sh xsim               # chạy toàn bộ testbench
 ```
@@ -24,7 +25,7 @@ scripts/run_all.sh xsim               # chạy toàn bộ testbench
 
 ```
 docs/          Tài liệu thiết kế theo từng phase
-rtl/           l2_switch_pkg.sv, l2_switch_top.sv
+rtl/           l2_switch_params.vh (tham số chung), l2_switch_top.v
 rtl/common/    Primitive dùng chung (skid buffer, FIFO, round-robin arbiter)
 rtl/port/      ethernet_rx/tx, axis_rx/tx, ethernet_parser, arp_parser
 rtl/core/      mac_table, mac_learning, mac_lookup, forwarding/flood engine, switch_core

@@ -1,5 +1,5 @@
 //==============================================================================
-// ethernet_tx.sv
+// ethernet_tx.v
 // Adapter giua datapath 8-bit cua switch va giao dien client TX cua
 // Xilinx Tri-Mode Ethernet MAC (TEMAC).
 //
@@ -19,39 +19,38 @@
 // Trong switch hoan chinh, egress frame_buffer chi bat dau gui khi da co tron
 // frame nen underrun khong xay ra; logic nay la lop bao ve cuoi cung.
 //==============================================================================
+`timescale 1ns/1ps
 module ethernet_tx (
-  input  logic       clk,
-  input  logic       rst_n,
+  input  wire       clk,
+  input  wire       rst_n,
 
   // AXIS 8-bit in (tu axis_tx)
-  input  logic [7:0] s_axis_tdata,
-  input  logic       s_axis_tvalid,
-  output logic       s_axis_tready,
-  input  logic       s_axis_tlast,
-  input  logic       s_axis_tuser,      // abort @ tlast
+  input  wire [7:0] s_axis_tdata,
+  input  wire       s_axis_tvalid,
+  output reg        s_axis_tready,
+  input  wire       s_axis_tlast,
+  input  wire       s_axis_tuser,       // abort @ tlast
 
   // TEMAC TX client
-  output logic [7:0] tx_axis_mac_tdata,
-  output logic       tx_axis_mac_tvalid,
-  input  logic       tx_axis_mac_tready,
-  output logic       tx_axis_mac_tlast,
-  output logic       tx_axis_mac_tuser,
+  output reg  [7:0] tx_axis_mac_tdata,
+  output reg        tx_axis_mac_tvalid,
+  input  wire       tx_axis_mac_tready,
+  output reg        tx_axis_mac_tlast,
+  output reg        tx_axis_mac_tuser,
 
   // Thong ke (pulse)
-  output logic       stat_tx_frame,
-  output logic       stat_tx_underrun
+  output reg        stat_tx_frame,
+  output reg        stat_tx_underrun
 );
 
-  typedef enum logic [1:0] {
-    S_IDLE  = 2'd0,   // giua 2 frame
-    S_FRAME = 2'd1,   // dang truyen frame
-    S_ABORT = 2'd2,   // phat beat ket thuc loi do underrun
-    S_FLUSH = 2'd3    // bo phan con lai cua frame upstream
-  } state_e;
+  localparam [1:0] S_IDLE  = 2'd0;   // giua 2 frame
+  localparam [1:0] S_FRAME = 2'd1;   // dang truyen frame
+  localparam [1:0] S_ABORT = 2'd2;   // phat beat ket thuc loi do underrun
+  localparam [1:0] S_FLUSH = 2'd3;   // bo phan con lai cua frame upstream
 
-  state_e state, state_nx;
+  reg [1:0] state, state_nx;
 
-  always_comb begin
+  always @* begin
     // Mac dinh: pass-through
     tx_axis_mac_tdata  = s_axis_tdata;
     tx_axis_mac_tvalid = s_axis_tvalid;
@@ -87,20 +86,19 @@ module ethernet_tx (
         s_axis_tready      = 1'b0;
         if (tx_axis_mac_tready) state_nx = S_FLUSH;
       end
-      S_FLUSH: begin
+      default: begin // S_FLUSH
         tx_axis_mac_tvalid = 1'b0;
         tx_axis_mac_tlast  = 1'b0;
         tx_axis_mac_tuser  = 1'b0;
         s_axis_tready      = 1'b1;
         if (s_axis_tvalid && s_axis_tlast) state_nx = S_IDLE;
       end
-      default: state_nx = S_IDLE;
     endcase
   end
 
   wire underrun_ev = (state == S_FRAME) && !s_axis_tvalid;
 
-  always_ff @(posedge clk) begin
+  always @(posedge clk) begin
     if (!rst_n) begin
       state            <= S_IDLE;
       stat_tx_frame    <= 1'b0;

@@ -1,5 +1,5 @@
 //==============================================================================
-// axis_skid_buffer.sv
+// axis_skid_buffer.v
 // AXI4-Stream register slice 2 entry ("skid buffer").
 //
 //  - Moi tin hieu ra (m_axis_*) va s_axis_tready deu la output cua flip-flop
@@ -13,39 +13,39 @@
 //  - Khi TVALID=1 va TREADY=0, TDATA/TKEEP/TLAST/TUSER giu nguyen.
 //  - TVALID khong phu thuoc to hop vao TREADY.
 //==============================================================================
+`timescale 1ns/1ps
 module axis_skid_buffer #(
-  parameter int DATA_W = 32,
-  parameter int KEEP_W = (DATA_W + 7) / 8,
-  parameter int USER_W = 1
+  parameter DATA_W = 32,
+  parameter KEEP_W = (DATA_W + 7) / 8,
+  parameter USER_W = 1
 ) (
-  input  logic              clk,
-  input  logic              rst_n,
+  input  wire              clk,
+  input  wire              rst_n,
 
   // Slave (upstream)
-  input  logic [DATA_W-1:0] s_axis_tdata,
-  input  logic [KEEP_W-1:0] s_axis_tkeep,
-  input  logic              s_axis_tlast,
-  input  logic [USER_W-1:0] s_axis_tuser,
-  input  logic              s_axis_tvalid,
-  output logic              s_axis_tready,
+  input  wire [DATA_W-1:0] s_axis_tdata,
+  input  wire [KEEP_W-1:0] s_axis_tkeep,
+  input  wire              s_axis_tlast,
+  input  wire [USER_W-1:0] s_axis_tuser,
+  input  wire              s_axis_tvalid,
+  output wire              s_axis_tready,
 
   // Master (downstream)
-  output logic [DATA_W-1:0] m_axis_tdata,
-  output logic [KEEP_W-1:0] m_axis_tkeep,
-  output logic              m_axis_tlast,
-  output logic [USER_W-1:0] m_axis_tuser,
-  output logic              m_axis_tvalid,
-  input  logic              m_axis_tready
+  output wire [DATA_W-1:0] m_axis_tdata,
+  output wire [KEEP_W-1:0] m_axis_tkeep,
+  output wire              m_axis_tlast,
+  output wire [USER_W-1:0] m_axis_tuser,
+  output reg               m_axis_tvalid,
+  input  wire              m_axis_tready
 );
 
-  localparam int W = USER_W + 1 + KEEP_W + DATA_W;
+  localparam W = USER_W + 1 + KEEP_W + DATA_W;
 
-  logic [W-1:0] s_bus;
-  logic [W-1:0] m_bus;
-  logic [W-1:0] skid_bus;
-  logic         skid_valid;
+  wire [W-1:0] s_bus = {s_axis_tuser, s_axis_tlast, s_axis_tkeep, s_axis_tdata};
+  reg  [W-1:0] m_bus;
+  reg  [W-1:0] skid_bus;
+  reg          skid_valid;
 
-  assign s_bus = {s_axis_tuser, s_axis_tlast, s_axis_tkeep, s_axis_tdata};
   assign {m_axis_tuser, m_axis_tlast, m_axis_tkeep, m_axis_tdata} = m_bus;
 
   // Nhan du lieu moi khi skid trong (skid_valid la flop -> tready registered)
@@ -55,7 +55,7 @@ module axis_skid_buffer #(
   wire load_out = ~m_axis_tvalid | m_axis_tready;
 
   // Control path (co reset)
-  always_ff @(posedge clk) begin
+  always @(posedge clk) begin
     if (!rst_n) begin
       m_axis_tvalid <= 1'b0;
       skid_valid    <= 1'b0;
@@ -72,7 +72,7 @@ module axis_skid_buffer #(
   end
 
   // Data path (khong can reset -> it tai nguyen, timing tot hon)
-  always_ff @(posedge clk) begin
+  always @(posedge clk) begin
     if (load_out)
       m_bus <= skid_valid ? skid_bus : s_bus;
     if (!skid_valid)

@@ -1,5 +1,5 @@
 //==============================================================================
-// ethernet_rx.sv
+// ethernet_rx.v
 // Adapter giua giao dien client RX cua Xilinx Tri-Mode Ethernet MAC (TEMAC)
 // va datapath noi bo cua switch.
 //
@@ -13,52 +13,53 @@
 //   m_axis_tuser = 1 o beat tlast -> frame loi, downstream phai huy frame.
 //
 // CDC: async_fifo (Gray code). Chinh sach tran (overflow) - khong bao gio
-// cat cut mot frame "tot":
+// giao ra mot frame "tot" bi cat cut:
 //   (a) Bat dau frame ma FIFO khong con cho -> bo ca frame (khong ghi gi).
 //   (b) Dang giua frame ma FIFO het cho -> ghi 1 beat ket thuc
 //       {tlast=1, tuser=1} vao slot du tru, roi bo phan con lai cua frame.
 //   Mot slot luon duoc du tru cho beat ket thuc o truong hop (b).
 //==============================================================================
+`timescale 1ns/1ps
 module ethernet_rx #(
-  parameter int FIFO_AW = 6             // async FIFO 64 entry
+  parameter FIFO_AW = 6                 // async FIFO 64 entry
 ) (
   // ---------------- TEMAC RX client (rx_clk domain) ----------------
-  input  logic       rx_clk,
-  input  logic       rx_rst_n,
-  input  logic [7:0] rx_axis_mac_tdata,
-  input  logic       rx_axis_mac_tvalid,
-  input  logic       rx_axis_mac_tlast,
-  input  logic       rx_axis_mac_tuser,
-  output logic       rx_overflow,       // pulse (rx_clk): 1 frame bi bo/cat do tran
+  input  wire       rx_clk,
+  input  wire       rx_rst_n,
+  input  wire [7:0] rx_axis_mac_tdata,
+  input  wire       rx_axis_mac_tvalid,
+  input  wire       rx_axis_mac_tlast,
+  input  wire       rx_axis_mac_tuser,
+  output reg        rx_overflow,        // pulse (rx_clk): 1 frame bi bo/cat do tran
 
   // ---------------- Core (clk domain) ----------------
-  input  logic       clk,
-  input  logic       rst_n,
-  output logic [7:0] m_axis_tdata,
-  output logic       m_axis_tvalid,
-  input  logic       m_axis_tready,
-  output logic       m_axis_tlast,
-  output logic       m_axis_tuser       // 1 o tlast = frame loi
+  input  wire       clk,
+  input  wire       rst_n,
+  output wire [7:0] m_axis_tdata,
+  output wire       m_axis_tvalid,
+  input  wire       m_axis_tready,
+  output wire       m_axis_tlast,
+  output wire       m_axis_tuser        // 1 o tlast = frame loi
 );
 
-  localparam int DEPTH = 1 << FIFO_AW;
+  localparam DEPTH = 1 << FIFO_AW;
 
-  logic [9:0]       wr_data;
-  logic             wr_en;
-  logic             wr_full;
-  logic [FIFO_AW:0] wr_level;
-  logic [9:0]       rd_data;
+  reg  [9:0]       wr_data;
+  reg              wr_en;
+  wire             wr_full;
+  wire [FIFO_AW:0] wr_level;
+  wire [9:0]       rd_data;
 
   // Con cho cho 1 byte du lieu, van giu lai 1 slot cho beat ket thuc
-  wire room_data = (wr_level < (FIFO_AW+1)'(DEPTH - 1));
+  wire room_data = (wr_level < DEPTH - 1);
 
-  logic in_frame;   // da ghi it nhat 1 byte cua frame hien tai
-  logic discard;    // dang bo phan con lai cua frame
+  reg in_frame;     // da ghi it nhat 1 byte cua frame hien tai
+  reg discard;      // dang bo phan con lai cua frame
 
   //--------------------------------------------------------------------------
   // Quyet dinh ghi (to hop)
   //--------------------------------------------------------------------------
-  always_comb begin
+  always @* begin
     wr_en   = 1'b0;
     wr_data = {rx_axis_mac_tuser & rx_axis_mac_tlast, rx_axis_mac_tlast, rx_axis_mac_tdata};
     if (rx_axis_mac_tvalid && !discard) begin
@@ -75,7 +76,7 @@ module ethernet_rx #(
   //--------------------------------------------------------------------------
   // Trang thai frame (rx_clk)
   //--------------------------------------------------------------------------
-  always_ff @(posedge rx_clk) begin
+  always @(posedge rx_clk) begin
     if (!rx_rst_n) begin
       in_frame    <= 1'b0;
       discard     <= 1'b0;

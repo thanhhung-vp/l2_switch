@@ -1,18 +1,18 @@
 # Phase 3 — AXI4-Stream Interface
 
-Tài liệu này mô tả giao diện AXI4-Stream (AXIS) dùng trong toàn bộ data plane của switch, các module của Phase 3 và kết quả kiểm thử.
+Tài liệu này mô tả giao diện AXI4-Stream (AXIS) dùng trong toàn bộ data plane của switch, các module của Phase 3 và kết quả kiểm thử. Toàn bộ RTL và testbench viết bằng Verilog-2001 (thêm `$clog2` của Verilog-2005).
 
 Module trong phase này:
 
 | File | Module | Vai trò |
 |---|---|---|
-| `rtl/common/axis_skid_buffer.sv` | `axis_skid_buffer` | Register slice 2 entry: không mất dữ liệu khi `TREADY=0`, cắt đường timing |
-| `rtl/common/sync_fifo.sv` | `sync_fifo` | FIFO đồng bộ valid/ready, LUTRAM (dùng cho descriptor ở các phase sau) |
-| `rtl/common/async_fifo.sv` | `async_fifo` | FIFO 2 clock domain, con trỏ Gray |
-| `rtl/port/ethernet_rx.sv` | `ethernet_rx` | Adapter TEMAC RX → AXIS 8-bit, CDC, chính sách tràn |
-| `rtl/port/axis_rx.sv` | `axis_rx` | AXIS 8-bit → 32-bit, tạo `TKEEP`, đếm độ dài, phát hiện runt/oversize |
-| `rtl/port/axis_tx.sv` | `axis_tx` | AXIS 32-bit → 8-bit theo `TKEEP` |
-| `rtl/port/ethernet_tx.sv` | `ethernet_tx` | Adapter AXIS 8-bit → TEMAC TX, bảo vệ underrun |
+| `rtl/common/axis_skid_buffer.v` | `axis_skid_buffer` | Register slice 2 entry: không mất dữ liệu khi `TREADY=0`, cắt đường timing |
+| `rtl/common/sync_fifo.v` | `sync_fifo` | FIFO đồng bộ valid/ready, LUTRAM (dùng cho descriptor ở các phase sau) |
+| `rtl/common/async_fifo.v` | `async_fifo` | FIFO 2 clock domain, con trỏ Gray |
+| `rtl/port/ethernet_rx.v` | `ethernet_rx` | Adapter TEMAC RX → AXIS 8-bit, CDC, chính sách tràn |
+| `rtl/port/axis_rx.v` | `axis_rx` | AXIS 8-bit → 32-bit, tạo `TKEEP`, đếm độ dài, phát hiện runt/oversize |
+| `rtl/port/axis_tx.v` | `axis_tx` | AXIS 32-bit → 8-bit theo `TKEEP` |
+| `rtl/port/ethernet_tx.v` | `ethernet_tx` | Adapter AXIS 8-bit → TEMAC TX, bảo vệ underrun |
 
 ---
 
@@ -38,7 +38,7 @@ transfer          D0                 D1    D2
                         <- D1 bị giữ ->   (backpressure: master giữ nguyên D1)
 ```
 
-Hai lỗi giao thức hay gặp nhất, và `tb/common/axis_checker.sv` bắt cả hai trên mọi liên kết được kiểm thử:
+Hai lỗi giao thức hay gặp nhất, và `tb/common/axis_checker.v` bắt cả hai trên mọi liên kết được kiểm thử:
 1. Hạ `TVALID` trước khi handshake (tức là "rút lại" dữ liệu).
 2. Đổi `TDATA/TKEEP/TLAST/TUSER` trong lúc `TVALID=1, TREADY=0`.
 
@@ -177,7 +177,7 @@ So với Phase 1–2: `TUSER` của `axis_rx` được mở rộng thêm trườ
 
 **`axis_skid_buffer #(DATA_W, KEEP_W, USER_W)`**: `s_axis_*` (tdata, tkeep, tlast, tuser, tvalid, tready), `m_axis_*` tương ứng.
 
-**`sync_fifo #(WIDTH, DEPTH)`**: `s_data/s_valid/s_ready`, `m_data/m_valid/m_ready` (first-word fall-through), `level`.
+**`sync_fifo #(WIDTH, AW)`** (DEPTH = 2^AW): `s_data/s_valid/s_ready`, `m_data/m_valid/m_ready` (first-word fall-through), `level`.
 
 **`async_fifo #(WIDTH, AW)`**: phía ghi `wr_clk, wr_rst_n, wr_data, wr_en, wr_full, wr_level`; phía đọc `rd_clk, rd_rst_n, rd_data, rd_valid, rd_ready`.
 
@@ -194,6 +194,8 @@ So với Phase 1–2: `TUSER` của `axis_rx` được mở rộng thêm trườ
 
 **`ethernet_tx`**: `s_axis_*` 8-bit; `tx_axis_mac_tdata[7:0], _tvalid, _tready, _tlast, _tuser` tới TEMAC; xung `stat_tx_frame, stat_tx_underrun`.
 
+Các module dùng tham số chung (`axis_rx`, `axis_tx`) `` `include "l2_switch_params.vh" `` trong thân module và khai báo port theo kiểu non-ANSI, vì danh sách port ANSI đứng trước file include nên không dùng được các `localparam` trong đó.
+
 Reset: `rst_n` đồng bộ, tích cực mức thấp. `ethernet_rx` có reset riêng cho từng domain; cả hai phải được assert cùng lúc.
 
 ---
@@ -201,25 +203,26 @@ Reset: `rst_n` đồng bộ, tích cực mức thấp. `ethernet_rx` có reset r
 ## 7. Kiểm thử
 
 ### 7.1 Hạ tầng
-- `tb/common/tb_pkg.sv`: kiểu `bytes_t` (frame = queue byte), `make_frame`, `make_id_frame` (id nhúng trong SA để nhận diện frame ở phía nhận), `bytes_equal`, `is_prefix`, `rand_len` (ưu tiên giá trị biên).
-- `tb/common/axis_checker.sv`: kiểm tra giao thức AXIS, gắn vào các liên kết input/output của DUT.
-- **Quy ước timing của testbench:** stimulus chỉ đổi ở cạnh xuống, DUT và monitor lấy mẫu ở cạnh lên, source đọc `TREADY` 1 ns sau cạnh xuống. Quy ước này loại bỏ race giữa testbench và DUT trên mọi simulator (đã gặp race thật trên Verilator khi testbench gán NBA ngay tại cạnh lên).
+- `tb/common/tb_utils.vh` (`` `include `` trong testbench): `urand`, `rand_len` (ưu tiên giá trị biên), `frame_byte(id, i)`, `report`.
+  - **Nội dung frame tất định:** byte thứ *i* của frame mang mã số *id* là `frame_byte(id, i)`: DA cố định, SA = `02:AA:<id>`, EtherType 0x0800, payload giả ngẫu nhiên theo `(id, i)`. Phía gửi và phía kiểm tra gọi cùng một hàm, nên testbench không cần lưu frame (Verilog không có queue/struct). Phía nhận đọc lại *id* từ SA để nhận diện frame kể cả khi có frame bị bỏ.
+- `tb/common/axis_checker.v`: kiểm tra giao thức AXIS, gắn vào các liên kết input/output của DUT.
+- **Quy ước timing của testbench:** stimulus chỉ đổi ở cạnh xuống (gán blocking), DUT và monitor lấy mẫu ở cạnh lên, source đọc `TREADY` 1 ns sau cạnh xuống. Quy ước này loại bỏ race giữa testbench và DUT trên mọi simulator (đã gặp race thật khi testbench gán NBA ngay tại cạnh lên). Phép đo thời gian dùng `$time` thay vì một bộ đếm `always` khác, vì thứ tự giữa các khối `always` cùng cạnh clock không được chuẩn quy định.
 
-### 7.2 Kết quả (Verilator 5.020)
+### 7.2 Kết quả (Icarus Verilog 12 và Verilator 5.020, cả 7 testbench PASS trên cả hai)
 
 | Testbench | Nội dung | Kết quả |
 |---|---|---|
 | `tb_axis_skid_buffer` | Throughput 1000 beat/1000 chu kỳ; `TVALID` gap 30 % / `TREADY` stall 30–85 % / toggle; 12 000 beat | PASS |
-| `tb_sync_fifo` | So với mô hình queue; ép đầy/rỗng; push+pop cùng chu kỳ | PASS (4837 push/pop) |
-| `tb_async_fifo` | Ghi nhanh/đọc chậm và ngược lại, clock 8.0/8.6/12.2 ns, stall đọc 90 % | PASS (6351 word) |
-| `tb_axis_rx` | Độ dài biên 1…5, 13–15, 58–65, 127–129, 1513–1520, 1600; 300 frame ngẫu nhiên; gap/stall; lỗi MAC | PASS (420 frame; runt 84, oversize 6, lỗi MAC 32 khớp kỳ vọng) |
+| `tb_sync_fifo` | So với mô hình tham chiếu (mảng vòng); ép đầy/rỗng; push+pop cùng chu kỳ | PASS (~4800 push/pop) |
+| `tb_async_fifo` | Ghi nhanh/đọc chậm và ngược lại, clock 8.0/8.6/12.2 ns, stall đọc 90 % | PASS (~6300 word) |
+| `tb_axis_rx` | Độ dài biên 1…5, 13–15, 58–65, 127–129, 1513–1520, 1600; 300 frame ngẫu nhiên; gap/stall; lỗi MAC | PASS (420 frame; runt 84, oversize 6, lỗi MAC khớp kỳ vọng) |
 | `tb_axis_tx` | Độ dài 1…64 (mọi phần dư khi chia cho 4); kiểm tra 0 bubble; 300 frame ngẫu nhiên với abort; stall 90 % | PASS (434 frame, 0 bubble) |
 | `tb_ethernet_rx` | CDC rx/core lệch tần số ±1,25 %; lỗi FCS; tràn do cắt giữa frame và do bỏ cả frame; phục hồi sau tràn | PASS (bất biến: frame lỗi = tiền tố; số frame mất = số xung overflow) |
 | `tb_ethernet_tx` | TEMAC `tready` ngẫu nhiên; abort; underrun khi TEMAC ready và khi stall 50 % | PASS (280 frame, 30 underrun đúng kỳ vọng) |
 
 ### 7.3 Mutation test — testbench có thật sự bắt được lỗi?
 
-Cố ý cài từng lỗi vào RTL rồi chạy lại testbench tương ứng. Cả 6 lỗi đều bị phát hiện:
+Cố ý cài từng lỗi vào RTL rồi chạy lại testbench tương ứng. Cả 8 lỗi đều bị phát hiện:
 
 | Lỗi cài vào | Testbench phát hiện |
 |---|---|
@@ -229,13 +232,16 @@ Cố ý cài từng lỗi vào RTL rồi chạy lại testbench tương ứng. C
 | `axis_tx` nhận beat mới trước khi xuất hết byte | `tb_axis_tx`: frame sai |
 | `ethernet_rx` không dự trữ slot cho beat kết thúc | `tb_ethernet_rx`: frame "tốt" bị hỏng |
 | `ethernet_tx` không xử lý underrun | `tb_ethernet_tx`: `TVALID` về 0 giữa frame phía TEMAC |
+| `sync_fifo` nhận ghi khi đầy | `tb_sync_fifo`: `s_ready` sai so với mô hình |
+| `async_fifo` không báo full | `tb_async_fifo`: `wr_full` sai |
 
 ### 7.4 Cách chạy
 
 ```bash
 scripts/sim.sh tb_axis_rx xsim          # Vivado xsim (xvlog/xelab/xsim trong PATH)
+scripts/sim.sh tb_axis_rx iverilog      # Icarus Verilog (-g2005)
 scripts/sim.sh tb_axis_rx verilator     # Verilator >= 5.0 (--timing)
 scripts/run_all.sh xsim                 # toàn bộ regression
 ```
 
-Danh sách file RTL nằm ở `scripts/rtl_files.f`, file testbench dùng chung ở `scripts/tb_files.f`. Kết quả mô phỏng được ghi vào `build/<simulator>/<tb>/`.
+Danh sách file RTL nằm ở `scripts/rtl_files.f`, file testbench dùng chung ở `scripts/tb_files.f`. Include path: `rtl/` và `tb/common/`. Khi tạo project Vivado GUI, thêm `rtl/l2_switch_params.vh` vào project (Vivado tự nhận diện là Verilog Header). Kết quả mô phỏng được ghi vào `build/<simulator>/<tb>/`.

@@ -1,35 +1,37 @@
 //==============================================================================
-// sync_fifo.sv
+// sync_fifo.v
 // FIFO dong bo, giao dien valid/ready (kieu AXI4-Stream), first-word
 // fall-through: m_data hop le ngay khi m_valid = 1.
 //
 //  - Bo nho doc bat dong bo -> Vivado suy ra LUTRAM (distributed RAM).
 //    Dung cho FIFO nho: descriptor, header... Frame buffer lon dung BRAM rieng.
-//  - DEPTH phai la luy thua cua 2. Con tro AW+1 bit (bit MSB phan biet full/empty).
+//  - DEPTH = 2**AW. Con tro AW+1 bit (bit MSB phan biet full/empty).
 //==============================================================================
+`timescale 1ns/1ps
 module sync_fifo #(
-  parameter int WIDTH = 8,
-  parameter int DEPTH = 16,
-  localparam int AW   = $clog2(DEPTH)
+  parameter WIDTH = 8,
+  parameter AW    = 4                   // DEPTH = 16
 ) (
-  input  logic             clk,
-  input  logic             rst_n,
+  input  wire             clk,
+  input  wire             rst_n,
 
-  input  logic [WIDTH-1:0] s_data,
-  input  logic             s_valid,
-  output logic             s_ready,     // = !full
+  input  wire [WIDTH-1:0] s_data,
+  input  wire             s_valid,
+  output wire             s_ready,      // = !full
 
-  output logic [WIDTH-1:0] m_data,
-  output logic             m_valid,     // = !empty
-  input  logic             m_ready,
+  output wire [WIDTH-1:0] m_data,
+  output wire             m_valid,      // = !empty
+  input  wire             m_ready,
 
-  output logic [AW:0]      level        // so entry dang chua
+  output wire [AW:0]      level         // so entry dang chua
 );
 
-  (* ram_style = "distributed" *)
-  logic [WIDTH-1:0] mem [DEPTH];
+  localparam DEPTH = 1 << AW;
 
-  logic [AW:0] wr_ptr, rd_ptr;
+  (* ram_style = "distributed" *)
+  reg [WIDTH-1:0] mem [0:DEPTH-1];
+
+  reg [AW:0] wr_ptr, rd_ptr;
 
   wire full  = (wr_ptr[AW] != rd_ptr[AW]) && (wr_ptr[AW-1:0] == rd_ptr[AW-1:0]);
   wire empty = (wr_ptr == rd_ptr);
@@ -42,15 +44,15 @@ module sync_fifo #(
   wire do_wr = s_valid & ~full;
   wire do_rd = m_ready & ~empty;
 
-  always_ff @(posedge clk) begin
+  always @(posedge clk) begin
     if (do_wr)
       mem[wr_ptr[AW-1:0]] <= s_data;
   end
 
-  always_ff @(posedge clk) begin
+  always @(posedge clk) begin
     if (!rst_n) begin
-      wr_ptr <= '0;
-      rd_ptr <= '0;
+      wr_ptr <= {(AW+1){1'b0}};
+      rd_ptr <= {(AW+1){1'b0}};
     end else begin
       if (do_wr) wr_ptr <= wr_ptr + 1'b1;
       if (do_rd) rd_ptr <= rd_ptr + 1'b1;

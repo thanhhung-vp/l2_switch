@@ -1,5 +1,5 @@
 //==============================================================================
-// axis_rx.sv
+// axis_rx.v
 // AXI4-Stream RX: chuyen luong byte 8-bit (tu ethernet_rx) thanh luong 32-bit
 // noi bo cua switch.
 //
@@ -17,81 +17,84 @@
 //    Beat khong phai TLAST: TUSER = 0.
 //  - Output di qua axis_skid_buffer -> TVALID/TREADY ra ngoai deu registered.
 //==============================================================================
-module axis_rx
-  import l2_switch_pkg::*;
-(
-  input  logic                clk,
-  input  logic                rst_n,
-
-  // AXIS 8-bit in
-  input  logic [7:0]          s_axis_tdata,
-  input  logic                s_axis_tvalid,
-  output logic                s_axis_tready,
-  input  logic                s_axis_tlast,
-  input  logic                s_axis_tuser,     // err @ tlast
-
-  // AXIS 32-bit out
-  output logic [DATA_W-1:0]   m_axis_tdata,
-  output logic [KEEP_W-1:0]   m_axis_tkeep,
-  output logic                m_axis_tvalid,
-  input  logic                m_axis_tready,
-  output logic                m_axis_tlast,
-  output logic [LEN_W:0]      m_axis_tuser,     // {len, err} @ tlast
-
-  // Thong ke (pulse 1 chu ky, cung luc frame ket thuc o input)
-  output logic                stat_frame,
-  output logic                stat_err_mac,
-  output logic                stat_runt,
-  output logic                stat_oversize
+`timescale 1ns/1ps
+module axis_rx (
+  clk, rst_n,
+  s_axis_tdata, s_axis_tvalid, s_axis_tready, s_axis_tlast, s_axis_tuser,
+  m_axis_tdata, m_axis_tkeep, m_axis_tvalid, m_axis_tready, m_axis_tlast, m_axis_tuser,
+  stat_frame, stat_err_mac, stat_runt, stat_oversize
 );
 
-  localparam int IDX_W = $clog2(KEEP_W);
+  `include "l2_switch_params.vh"
+
+  input  wire              clk;
+  input  wire              rst_n;
+
+  // AXIS 8-bit in
+  input  wire [7:0]        s_axis_tdata;
+  input  wire              s_axis_tvalid;
+  output wire              s_axis_tready;
+  input  wire              s_axis_tlast;
+  input  wire              s_axis_tuser;     // err @ tlast
+
+  // AXIS 32-bit out
+  output wire [DATA_W-1:0] m_axis_tdata;
+  output wire [KEEP_W-1:0] m_axis_tkeep;
+  output wire              m_axis_tvalid;
+  input  wire              m_axis_tready;
+  output wire              m_axis_tlast;
+  output wire [LEN_W:0]    m_axis_tuser;     // {len, err} @ tlast
+
+  // Thong ke (pulse 1 chu ky, sau khi frame ket thuc o input)
+  output reg               stat_frame;
+  output reg               stat_err_mac;
+  output reg               stat_runt;
+  output reg               stat_oversize;
 
   //--------------------------------------------------------------------------
   // Thanh ghi dong goi + output noi bo (truoc skid buffer)
   //--------------------------------------------------------------------------
-  logic [IDX_W-1:0]  idx;          // lane se ghi byte tiep theo
-  logic [DATA_W-1:0] acc;          // beat dang gom
-  logic [LEN_W-1:0]  len_cnt;      // so byte da nhan cua frame hien tai
+  reg [KEEP_IDX_W-1:0] idx;       // lane se ghi byte tiep theo
+  reg [DATA_W-1:0]     acc;       // beat dang gom
+  reg [LEN_W-1:0]      len_cnt;   // so byte da nhan cua frame hien tai
 
-  logic [DATA_W-1:0] o_data;
-  logic [KEEP_W-1:0] o_keep;
-  logic              o_last;
-  logic [LEN_W:0]    o_user;
-  logic              o_valid;
-  logic              o_ready;
+  reg [DATA_W-1:0]     o_data;
+  reg [KEEP_W-1:0]     o_keep;
+  reg                  o_last;
+  reg [LEN_W:0]        o_user;
+  reg                  o_valid;
+  wire                 o_ready;
 
   // Chi nhan byte khi output noi bo con cho (o_ready den tu flop cua skid)
   assign s_axis_tready = ~o_valid | o_ready;
   wire   s_hs          = s_axis_tvalid & s_axis_tready;
 
   // Beat sau khi ghep byte hien tai
-  logic [DATA_W-1:0] acc_next;
-  always_comb begin
+  reg [DATA_W-1:0] acc_next;
+  always @* begin
     acc_next = acc;
     acc_next[idx*8 +: 8] = s_axis_tdata;
   end
 
   // Do dai sau byte hien tai (bao hoa o MAX+1 de khong tran bo dem)
-  wire [LEN_W-1:0] len_next = (len_cnt > LEN_W'(MAX_FRAME_BYTES)) ? len_cnt
-                                                                  : len_cnt + 1'b1;
+  wire [LEN_W-1:0] len_next = (len_cnt > MAX_FRAME_BYTES) ? len_cnt : len_cnt + 1'b1;
 
-  wire runt     = (len_next < LEN_W'(MIN_FRAME_BYTES));
-  wire oversize = (len_next > LEN_W'(MAX_FRAME_BYTES));
+  wire runt     = (len_next < MIN_FRAME_BYTES);
+  wire oversize = (len_next > MAX_FRAME_BYTES);
   wire err      = s_axis_tuser | runt | oversize;
 
-  wire emit     = s_hs & ((idx == IDX_W'(KEEP_W - 1)) | s_axis_tlast);
+  wire emit     = s_hs & ((idx == {KEEP_IDX_W{1'b1}}) | s_axis_tlast);   // lane cuoi
 
-  always_ff @(posedge clk) begin
+  always @(posedge clk) begin
     if (!rst_n) begin
-      idx     <= '0;
-      acc     <= '0;
-      len_cnt <= '0;
+      idx     <= {KEEP_IDX_W{1'b0}};
+      acc     <= {DATA_W{1'b0}};
+      len_cnt <= {LEN_W{1'b0}};
       o_valid <= 1'b0;
-      o_data  <= '0;
-      o_keep  <= '0;
+      o_data  <= {DATA_W{1'b0}};
+      o_keep  <= {KEEP_W{1'b0}};
       o_last  <= 1'b0;
-      o_user  <= '0;
+      o_user  <= {(LEN_W+1){1'b0}};
     end else begin
       if (o_valid && o_ready)
         o_valid <= 1'b0;
@@ -102,20 +105,20 @@ module axis_rx
           o_data  <= acc_next;
           o_keep  <= nbytes_to_keep({1'b0, idx} + 1'b1);
           o_last  <= s_axis_tlast;
-          o_user  <= s_axis_tlast ? {len_next, err} : '0;
-          acc     <= '0;
-          idx     <= '0;
+          o_user  <= s_axis_tlast ? {len_next, err} : {(LEN_W+1){1'b0}};
+          acc     <= {DATA_W{1'b0}};
+          idx     <= {KEEP_IDX_W{1'b0}};
         end else begin
           acc     <= acc_next;
           idx     <= idx + 1'b1;
         end
-        len_cnt <= s_axis_tlast ? '0 : len_next;
+        len_cnt <= s_axis_tlast ? {LEN_W{1'b0}} : len_next;
       end
     end
   end
 
   // Thong ke
-  always_ff @(posedge clk) begin
+  always @(posedge clk) begin
     if (!rst_n) begin
       stat_frame    <= 1'b0;
       stat_err_mac  <= 1'b0;
