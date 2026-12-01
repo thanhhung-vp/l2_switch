@@ -92,6 +92,22 @@
   localparam ME_STATIC    = ME_AGE_LSB  + AGE_W;
   localparam ME_VALID     = ME_STATIC   + 1;
   localparam MAC_ENTRY_W  = ME_VALID    + 1;              // 56 bit
+  localparam MAC_SET_W    = MAC_WAYS * MAC_ENTRY_W;       // 112 bit / set
+
+  // Ket qua cua 1 lan learn (mac_learning.res_code)
+  localparam [2:0] LRN_NEW     = 3'd0;  // MAC moi, ghi vao way trong
+  localparam [2:0] LRN_REFRESH = 3'd1;  // da co, cung cong -> age = 0
+  localparam [2:0] LRN_MOVE    = 3'd2;  // da co, khac cong -> station move
+  localparam [2:0] LRN_EVICT   = 3'd3;  // set day -> thay entry cu nhat
+  localparam [2:0] LRN_FULL    = 3'd4;  // set day toan entry static -> khong hoc
+  localparam [2:0] LRN_STATIC  = 3'd5;  // trung entry static -> giu nguyen
+  localparam [2:0] LRN_SKIP    = 3'd6;  // SA multicast hoac 0 -> khong hoc
+
+  // Lenh cau hinh bang MAC (mac_learning.cfg_op)
+  localparam [1:0] CFG_ADD_STATIC = 2'd0;
+  localparam [1:0] CFG_DELETE     = 2'd1;
+  localparam [1:0] CFG_FLUSH_DYN  = 2'd2;
+  localparam [1:0] CFG_FLUSH_ALL  = 2'd3;
 
   //--------------------------------------------------------------------------
   // Ham tien ich

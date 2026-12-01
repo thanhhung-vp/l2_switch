@@ -7,3 +7,5 @@ rtl/port/axis_tx.v
 rtl/port/ethernet_tx.v
 rtl/port/arp_parser.v
 rtl/port/ethernet_parser.v
+rtl/core/mac_table.v
+rtl/core/mac_learning.v

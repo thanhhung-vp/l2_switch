@@ -39,7 +39,7 @@ scripts/       Script mô phỏng (xsim) và tổng hợp (Vivado)
 - [x] Phase 1–2: Phân tích yêu cầu, kiến trúc, block diagram, package tham số chung
 - [x] Phase 3: AXI4-Stream interface — [docs/02_axis.md](docs/02_axis.md)
 - [x] Phase 4: Ethernet parser (+ ARP parser) — [docs/03_parser.md](docs/03_parser.md)
-- [ ] Phase 5: MAC table + MAC learning
+- [x] Phase 5: MAC table + MAC learning + aging — [docs/04_mac_table.md](docs/04_mac_table.md)
 - [ ] Phase 6: MAC lookup + forwarding engine
 - [ ] Phase 7: Switch core
 - [ ] Phase 8: Buffer + arbitration
