@@ -12,6 +12,14 @@ Layer 2 Ethernet Switch viết bằng SystemVerilog, mô phỏng và tổng hợ
 
 Kiến trúc chi tiết, block diagram và luồng dữ liệu: [docs/01_architecture.md](docs/01_architecture.md).
 
+## Mô phỏng
+
+```bash
+scripts/sim.sh tb_axis_rx xsim        # Vivado xsim
+scripts/sim.sh tb_axis_rx verilator   # Verilator >= 5.0
+scripts/run_all.sh xsim               # chạy toàn bộ testbench
+```
+
 ## Cấu trúc thư mục
 
 ```
@@ -28,7 +36,7 @@ scripts/       Script mô phỏng (xsim) và tổng hợp (Vivado)
 ## Tiến độ
 
 - [x] Phase 1–2: Phân tích yêu cầu, kiến trúc, block diagram, package tham số chung
-- [ ] Phase 3: AXI4-Stream interface
+- [x] Phase 3: AXI4-Stream interface — [docs/02_axis.md](docs/02_axis.md)
 - [ ] Phase 4: Ethernet parser (+ ARP parser)
 - [ ] Phase 5: MAC table + MAC learning
 - [ ] Phase 6: MAC lookup + forwarding engine
